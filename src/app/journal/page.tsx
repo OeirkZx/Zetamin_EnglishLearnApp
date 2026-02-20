@@ -1,21 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import PageTransition from '@/components/PageTransition';
+import Toast from '@/components/Toast';
 import { getRandomGrammarPrompt } from '@/lib/mock-data';
-
-interface MockFeedback {
-    corrections: {
-        original: string;
-        corrected: string;
-        explanation: string;
-        type: 'grammar' | 'vocabulary' | 'punctuation' | 'style';
-    }[];
-    overallScore: number;
-    encouragement: string;
-    suggestions: string[];
-}
+import { AIFeedback } from '@/types';
 
 const typeColors = {
     grammar: 'text-accent-red bg-accent-red/10 border-accent-red/20',
@@ -27,8 +17,17 @@ const typeColors = {
 export default function JournalPage() {
     const [content, setContent] = useState('');
     const [isChecking, setIsChecking] = useState(false);
-    const [feedback, setFeedback] = useState<MockFeedback | null>(null);
+    const [feedback, setFeedback] = useState<AIFeedback | null>(null);
     const [grammarPrompt] = useState(getRandomGrammarPrompt);
+    const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info'; visible: boolean }>({
+        message: '',
+        type: 'info',
+        visible: false,
+    });
+
+    const showToast = useCallback((message: string, type: 'success' | 'error' | 'info') => {
+        setToast({ message, type, visible: true });
+    }, []);
 
     const handleCheck = async () => {
         if (!content.trim()) return;
@@ -36,40 +35,28 @@ export default function JournalPage() {
         setIsChecking(true);
         setFeedback(null);
 
-        // Simulate API call
-        await new Promise((resolve) => setTimeout(resolve, 2000));
+        try {
+            const response = await fetch('/api/ai/grammar-check', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ text: content }),
+            });
 
-        // Mock feedback - in production this would call /api/ai/grammar-check
-        const mockFeedback: MockFeedback = {
-            corrections: [
-                {
-                    original: content.split('.')[0] + '.',
-                    corrected:
-                        content.split('.')[0]?.replace(/\bi\b/g, 'I') + '.',
-                    explanation:
-                        'Remember to always capitalize the pronoun "I" in English. This is a fundamental rule that distinguishes English from many other languages.',
-                    type: 'grammar',
-                },
-                {
-                    original: 'very good',
-                    corrected: 'exceptional',
-                    explanation:
-                        'Using more sophisticated vocabulary can make your writing more engaging. Try words like "remarkable", "exceptional", or "outstanding" instead of "very good".',
-                    type: 'vocabulary',
-                },
-            ],
-            overallScore: 78,
-            encouragement:
-                'Great effort! You\'re showing real improvement in your sentence structure. Your use of complex sentences shows you\'re ready to tackle more advanced grammar concepts. Keep writing every day! 🌟',
-            suggestions: [
-                'Try using more transition words like "however", "moreover", and "consequently" to connect your ideas.',
-                'Practice using the subjunctive mood for hypothetical situations.',
-                'Consider varying your sentence length to create a more engaging rhythm.',
-            ],
-        };
+            const data = await response.json();
 
-        setFeedback(mockFeedback);
-        setIsChecking(false);
+            if (!response.ok) {
+                throw new Error(data.error || 'Failed to check grammar');
+            }
+
+            setFeedback(data as AIFeedback);
+            showToast('AI analysis complete! ✨', 'success');
+        } catch (error) {
+            const message = error instanceof Error ? error.message : 'Something went wrong. Please try again.';
+            showToast(message, 'error');
+            console.error('[Journal] Grammar check failed:', error);
+        } finally {
+            setIsChecking(false);
+        }
     };
 
     return (
@@ -156,8 +143,8 @@ export default function JournalPage() {
                         onClick={handleCheck}
                         disabled={!content.trim() || isChecking}
                         className={`w-full py-4 rounded-xl font-semibold text-sm tracking-wide transition-all duration-300 flex items-center justify-center gap-2 ${content.trim()
-                                ? 'bg-accent-emerald text-white glow-emerald hover:bg-accent-emerald/90'
-                                : 'bg-white/[0.04] text-text-muted border border-border-subtle cursor-not-allowed'
+                            ? 'bg-accent-emerald text-white glow-emerald hover:bg-accent-emerald/90'
+                            : 'bg-white/[0.04] text-text-muted border border-border-subtle cursor-not-allowed'
                             }`}
                     >
                         {isChecking ? (
@@ -312,6 +299,12 @@ export default function JournalPage() {
                     )}
                 </AnimatePresence>
             </div>
+            <Toast
+                message={toast.message}
+                type={toast.type}
+                isVisible={toast.visible}
+                onClose={() => setToast((prev) => ({ ...prev, visible: false }))}
+            />
         </PageTransition>
     );
 }

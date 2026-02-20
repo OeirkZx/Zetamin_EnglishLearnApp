@@ -9,6 +9,8 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@google/genai": "^1.42.0",
+    "firebase": "^12.9.0",
     "framer-motion": "^12.34.2",
     "next": "16.1.6",
     "react": "19.2.3",

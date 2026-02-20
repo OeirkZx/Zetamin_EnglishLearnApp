@@ -3,7 +3,9 @@
 import { useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import PageTransition from '@/components/PageTransition';
+import Toast from '@/components/Toast';
 import { getDueVocabularies } from '@/lib/mock-data';
+import { updateVocabularyAfterReview, updateUserStats } from '@/lib/firebase';
 import { Vocabulary, ReviewResult } from '@/types';
 
 function speakWord(word: string) {
@@ -17,6 +19,9 @@ function speakWord(word: string) {
     }
 }
 
+// Default user ID — in production, this would come from auth
+const USER_ID = 'user-001';
+
 export default function FlashcardPage() {
     const [vocabularies] = useState<Vocabulary[]>(getDueVocabularies);
     const [currentIndex, setCurrentIndex] = useState(0);
@@ -24,17 +29,29 @@ export default function FlashcardPage() {
     const [results, setResults] = useState<ReviewResult[]>([]);
     const [isCompleted, setIsCompleted] = useState(false);
     const [direction, setDirection] = useState(1);
+    const [isSaving, setIsSaving] = useState(false);
+    const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info'; visible: boolean }>({
+        message: '',
+        type: 'info',
+        visible: false,
+    });
 
     const currentCard = vocabularies[currentIndex];
     const progress = currentIndex + 1;
     const total = vocabularies.length;
 
-    const handleFlip = useCallback(() => {
-        setIsFlipped((prev) => !prev);
+    const showToast = useCallback((message: string, type: 'success' | 'error' | 'info') => {
+        setToast({ message, type, visible: true });
     }, []);
 
+    const handleFlip = useCallback(() => {
+        if (!isSaving) setIsFlipped((prev) => !prev);
+    }, [isSaving]);
+
     const handleRate = useCallback(
-        (rating: 'forget' | 'hard' | 'easy') => {
+        async (rating: 'forget' | 'hard' | 'easy') => {
+            if (isSaving) return;
+
             const result: ReviewResult = {
                 vocabularyId: currentCard.id,
                 rating,
@@ -43,6 +60,21 @@ export default function FlashcardPage() {
             const newResults = [...results, result];
             setResults(newResults);
 
+            // Persist to Firebase (non-blocking — don't break UX on error)
+            setIsSaving(true);
+            try {
+                await updateVocabularyAfterReview(
+                    USER_ID,
+                    currentCard.id,
+                    currentCard.srsLevel,
+                    rating
+                );
+            } catch (error) {
+                console.warn('[Flashcard] Firebase save failed, continuing locally:', error);
+                // Silently continue — the review still works locally
+            }
+            setIsSaving(false);
+
             if (currentIndex < vocabularies.length - 1) {
                 setDirection(1);
                 setIsFlipped(false);
@@ -50,10 +82,21 @@ export default function FlashcardPage() {
                     setCurrentIndex((prev) => prev + 1);
                 }, 200);
             } else {
+                // Session complete — award points
+                const pointsEarned =
+                    newResults.filter((r) => r.rating === 'easy').length * 5 +
+                    newResults.filter((r) => r.rating === 'hard').length * 3 +
+                    newResults.filter((r) => r.rating === 'forget').length * 1;
+                try {
+                    await updateUserStats(USER_ID, pointsEarned, true);
+                    showToast(`Session saved! +${pointsEarned} points 🎉`, 'success');
+                } catch {
+                    showToast('Session complete! (Could not save to cloud)', 'info');
+                }
                 setIsCompleted(true);
             }
         },
-        [currentCard, currentIndex, results, vocabularies.length]
+        [currentCard, currentIndex, results, vocabularies.length, isSaving, showToast]
     );
 
     if (vocabularies.length === 0) {
@@ -306,6 +349,12 @@ export default function FlashcardPage() {
                     Click the card to flip • Use the speaker icon to hear pronunciation
                 </motion.p>
             </div>
+            <Toast
+                message={toast.message}
+                type={toast.type}
+                isVisible={toast.visible}
+                onClose={() => setToast((prev) => ({ ...prev, visible: false }))}
+            />
         </PageTransition>
     );
 }
