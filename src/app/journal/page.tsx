@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import PageTransition from '@/components/PageTransition';
 import Toast from '@/components/Toast';
@@ -18,22 +18,34 @@ export default function JournalPage() {
     const [content, setContent] = useState('');
     const [isChecking, setIsChecking] = useState(false);
     const [feedback, setFeedback] = useState<AIFeedback | null>(null);
-    const [grammarPrompt] = useState(getRandomGrammarPrompt);
+    const [grammarPrompt, setGrammarPrompt] = useState('');
+    const [error, setError] = useState<string | null>(null);
     const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info'; visible: boolean }>({
         message: '',
         type: 'info',
         visible: false,
     });
 
+    useEffect(() => {
+        setGrammarPrompt(getRandomGrammarPrompt());
+    }, []);
+
     const showToast = useCallback((message: string, type: 'success' | 'error' | 'info') => {
         setToast({ message, type, visible: true });
     }, []);
+
+    const handleContentChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+        setContent(e.target.value);
+        // Clear error when user starts typing again
+        if (error) setError(null);
+    };
 
     const handleCheck = async () => {
         if (!content.trim()) return;
 
         setIsChecking(true);
         setFeedback(null);
+        setError(null);
 
         try {
             const response = await fetch('/api/ai/grammar-check', {
@@ -45,15 +57,23 @@ export default function JournalPage() {
             const data = await response.json();
 
             if (!response.ok) {
-                throw new Error(data.error || 'Failed to check grammar');
+                // Gracefully handle — set error state instead of throwing
+                const errorMessage =
+                    response.status === 429
+                        ? '⏳ API rate limit exceeded. Please wait a moment and try again.'
+                        : response.status === 503
+                            ? '🔧 AI service is not configured. Please set GEMINI_API_KEY in .env.local.'
+                            : data.error || 'Failed to check grammar. Please try again.';
+                setError(errorMessage);
+                return;
             }
 
             setFeedback(data as AIFeedback);
             showToast('AI analysis complete! ✨', 'success');
-        } catch (error) {
-            const message = error instanceof Error ? error.message : 'Something went wrong. Please try again.';
-            showToast(message, 'error');
-            console.error('[Journal] Grammar check failed:', error);
+        } catch (err) {
+            const message = err instanceof Error ? err.message : 'Network error. Please check your connection and try again.';
+            setError(message);
+            console.error('[Journal] Grammar check failed:', err);
         } finally {
             setIsChecking(false);
         }
@@ -104,6 +124,34 @@ export default function JournalPage() {
                     </div>
                 </motion.div>
 
+                {/* Error Message */}
+                <AnimatePresence>
+                    {error && (
+                        <motion.div
+                            initial={{ opacity: 0, y: -10, scale: 0.98 }}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            exit={{ opacity: 0, y: -10, scale: 0.98 }}
+                            transition={{ duration: 0.3 }}
+                            className="mb-6 rounded-xl p-5 border border-accent-red/20"
+                            style={{ background: 'rgba(239, 68, 68, 0.06)', backdropFilter: 'blur(12px)' }}
+                        >
+                            <div className="flex items-start gap-3">
+                                <span className="text-xl shrink-0">⚠️</span>
+                                <div className="flex-1 min-w-0">
+                                    <p className="text-sm font-medium text-accent-red mb-1">Something went wrong</p>
+                                    <p className="text-xs text-text-secondary leading-relaxed">{error}</p>
+                                </div>
+                                <button
+                                    onClick={() => setError(null)}
+                                    className="text-text-muted hover:text-foreground transition-colors text-xs shrink-0 mt-0.5"
+                                >
+                                    ✕
+                                </button>
+                            </div>
+                        </motion.div>
+                    )}
+                </AnimatePresence>
+
                 {/* Text Area */}
                 <motion.div
                     initial={{ opacity: 0, y: 16 }}
@@ -114,7 +162,7 @@ export default function JournalPage() {
                     <div className="glass-strong rounded-2xl p-1">
                         <textarea
                             value={content}
-                            onChange={(e) => setContent(e.target.value)}
+                            onChange={handleContentChange}
                             placeholder="Start writing your thoughts in English..."
                             className="w-full h-48 sm:h-56 bg-transparent rounded-xl p-5 text-foreground text-sm leading-relaxed placeholder:text-text-muted resize-none focus:ring-0 focus:outline-none"
                         />

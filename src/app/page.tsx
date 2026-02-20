@@ -5,7 +5,22 @@ import { motion } from 'framer-motion';
 import Link from 'next/link';
 import PageTransition from '@/components/PageTransition';
 import ActionCard from '@/components/ActionCard';
-import { mockUser, getDueVocabularies, getRandomGrammarPrompt } from '@/lib/mock-data';
+import { getUserProfile, fetchDueVocabularies } from '@/lib/firebase';
+import { getRandomGrammarPrompt } from '@/lib/mock-data';
+import { UserProfile } from '@/types';
+
+const USER_ID = 'ranu-123';
+
+const DEFAULT_USER: UserProfile = {
+  id: USER_ID,
+  name: 'Lian',
+  level: 1,
+  totalPoints: 0,
+  dailyStreak: 0,
+  lastActiveDate: new Date().toISOString(),
+  wordsLearned: 0,
+  joinDate: new Date().toISOString(),
+};
 
 function getGreeting(): string {
   const hour = new Date().getHours();
@@ -15,19 +30,41 @@ function getGreeting(): string {
 }
 
 export default function Dashboard() {
-  const dueCount = getDueVocabularies().length;
-  const [greeting, setGreeting] = useState('Good Evening');
+  const [user, setUser] = useState<UserProfile>(DEFAULT_USER);
+  const [dueCount, setDueCount] = useState(0);
+  const [isLoading, setIsLoading] = useState(true);
+  const [greeting, setGreeting] = useState('');
   const [grammarPrompt, setGrammarPrompt] = useState('');
   const [isWeekend, setIsWeekend] = useState(false);
-  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     setGreeting(getGreeting());
     setGrammarPrompt(getRandomGrammarPrompt());
     const day = new Date().getDay();
     setIsWeekend(day === 0 || day === 6);
-    setMounted(true);
+
+    async function loadData() {
+      try {
+        const [profile, vocabs] = await Promise.all([
+          getUserProfile(USER_ID),
+          fetchDueVocabularies(USER_ID),
+        ]);
+        if (profile) setUser(profile);
+        setDueCount(vocabs.length);
+      } catch (err) {
+        console.warn('[Dashboard] Firebase fetch failed, using defaults:', err);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+
+    loadData();
   }, []);
+
+  // Skeleton pulse block
+  const Skeleton = ({ className = '' }: { className?: string }) => (
+    <div className={`animate-pulse rounded-lg bg-white/[0.06] ${className}`} />
+  );
 
   return (
     <PageTransition>
@@ -41,7 +78,7 @@ export default function Dashboard() {
         >
           <h1 className="text-3xl sm:text-4xl font-bold tracking-tight">
             {greeting},{' '}
-            <span className="gradient-text-animated text-4xl sm:text-5xl">{mockUser.name}</span>
+            <span className="gradient-text-animated text-4xl sm:text-5xl">{user.name}</span>
           </h1>
           <div className="flex items-center gap-4">
             <motion.div
@@ -52,9 +89,13 @@ export default function Dashboard() {
               className="flex items-center gap-2 px-4 py-2 rounded-full bg-accent-amber/10 border border-accent-amber/20 cursor-default"
             >
               <span className="text-lg float-pulse">🔥</span>
-              <span className="text-sm font-semibold text-accent-amber">
-                {mockUser.dailyStreak} Day Streak
-              </span>
+              {isLoading ? (
+                <Skeleton className="w-20 h-4" />
+              ) : (
+                <span className="text-sm font-semibold text-accent-amber">
+                  {user.dailyStreak} Day Streak
+                </span>
+              )}
               <span className="relative flex h-2 w-2">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-accent-amber opacity-75" />
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-accent-amber" />
@@ -68,9 +109,13 @@ export default function Dashboard() {
               className="flex items-center gap-2 px-4 py-2 rounded-full bg-accent-emerald/10 border border-accent-emerald/20 cursor-default"
             >
               <span className="text-lg">📚</span>
-              <span className="text-sm font-semibold text-accent-emerald">
-                {mockUser.wordsLearned} Words Learned
-              </span>
+              {isLoading ? (
+                <Skeleton className="w-28 h-4" />
+              ) : (
+                <span className="text-sm font-semibold text-accent-emerald">
+                  {user.wordsLearned} Words Learned
+                </span>
+              )}
             </motion.div>
           </div>
         </motion.div>
@@ -83,10 +128,10 @@ export default function Dashboard() {
           className="grid grid-cols-2 sm:grid-cols-4 gap-3"
         >
           {[
-            { label: 'Level', value: mockUser.level, icon: '⭐', color: 'text-accent-violet' },
-            { label: 'Total Points', value: mockUser.totalPoints.toLocaleString(), icon: '💰', color: 'text-accent-amber' },
+            { label: 'Level', value: user.level, icon: '⭐', color: 'text-accent-violet' },
+            { label: 'Total Points', value: user.totalPoints.toLocaleString(), icon: '💰', color: 'text-accent-amber' },
             { label: 'Words Due', value: dueCount, icon: '📝', color: 'text-accent-blue' },
-            { label: 'Streak', value: `${mockUser.dailyStreak} days`, icon: '🔥', color: 'text-accent-red' },
+            { label: 'Streak', value: `${user.dailyStreak} days`, icon: '🔥', color: 'text-accent-red' },
           ].map((stat, i) => (
             <motion.div
               key={stat.label}
@@ -103,7 +148,11 @@ export default function Dashboard() {
               >
                 {stat.icon}
               </motion.span>
-              <p className={`text-xl font-bold mt-1 ${stat.color}`}>{stat.value}</p>
+              {isLoading ? (
+                <Skeleton className="w-12 h-6 mx-auto mt-1" />
+              ) : (
+                <p className={`text-xl font-bold mt-1 ${stat.color}`}>{stat.value}</p>
+              )}
               <p className="text-xs text-text-secondary mt-0.5">{stat.label}</p>
             </motion.div>
           ))}
@@ -115,7 +164,11 @@ export default function Dashboard() {
           <ActionCard
             icon="🧠"
             title="Daily Review (SRS)"
-            subtitle={`${dueCount} vocabularies are due for review today. Keep your streak alive!`}
+            subtitle={
+              isLoading
+                ? 'Loading due vocabularies...'
+                : `${dueCount} vocabularies are due for review today. Keep your streak alive!`
+            }
             accentColor="blue"
             delay={0.3}
           >

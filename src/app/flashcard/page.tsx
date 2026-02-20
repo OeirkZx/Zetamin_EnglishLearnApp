@@ -1,11 +1,11 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import PageTransition from '@/components/PageTransition';
 import Toast from '@/components/Toast';
-import { getDueVocabularies } from '@/lib/mock-data';
-import { updateVocabularyAfterReview, updateUserStats } from '@/lib/firebase';
+import { fetchDueVocabularies, updateVocabularyAfterReview, updateUserStats } from '@/lib/firebase';
+import { getDueVocabularies as getMockVocabularies } from '@/lib/mock-data';
 import { Vocabulary, ReviewResult } from '@/types';
 
 function speakWord(word: string) {
@@ -19,17 +19,17 @@ function speakWord(word: string) {
     }
 }
 
-// Default user ID — in production, this would come from auth
-const USER_ID = 'user-001';
+const USER_ID = 'ranu-123';
 
 export default function FlashcardPage() {
-    const [vocabularies] = useState<Vocabulary[]>(getDueVocabularies);
+    const [vocabularies, setVocabularies] = useState<Vocabulary[]>([]);
     const [currentIndex, setCurrentIndex] = useState(0);
     const [isFlipped, setIsFlipped] = useState(false);
     const [results, setResults] = useState<ReviewResult[]>([]);
     const [isCompleted, setIsCompleted] = useState(false);
     const [direction, setDirection] = useState(1);
     const [isSaving, setIsSaving] = useState(false);
+    const [isLoading, setIsLoading] = useState(true);
     const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info'; visible: boolean }>({
         message: '',
         type: 'info',
@@ -44,13 +44,34 @@ export default function FlashcardPage() {
         setToast({ message, type, visible: true });
     }, []);
 
+    // Fetch due vocabularies from Firebase on mount
+    useEffect(() => {
+        async function loadVocabularies() {
+            try {
+                const firebaseVocabs = await fetchDueVocabularies(USER_ID);
+                if (firebaseVocabs.length > 0) {
+                    setVocabularies(firebaseVocabs);
+                } else {
+                    // Fall back to mock data if Firebase is empty/unconfigured
+                    setVocabularies(getMockVocabularies());
+                }
+            } catch (err) {
+                console.warn('[Flashcard] Firebase fetch failed, using mock data:', err);
+                setVocabularies(getMockVocabularies());
+            } finally {
+                setIsLoading(false);
+            }
+        }
+        loadVocabularies();
+    }, []);
+
     const handleFlip = useCallback(() => {
         if (!isSaving) setIsFlipped((prev) => !prev);
     }, [isSaving]);
 
     const handleRate = useCallback(
         async (rating: 'forget' | 'hard' | 'easy') => {
-            if (isSaving) return;
+            if (isSaving || !currentCard) return;
 
             const result: ReviewResult = {
                 vocabularyId: currentCard.id,
@@ -60,7 +81,7 @@ export default function FlashcardPage() {
             const newResults = [...results, result];
             setResults(newResults);
 
-            // Persist to Firebase (non-blocking — don't break UX on error)
+            // Persist to Firebase (non-blocking)
             setIsSaving(true);
             try {
                 await updateVocabularyAfterReview(
@@ -71,7 +92,6 @@ export default function FlashcardPage() {
                 );
             } catch (error) {
                 console.warn('[Flashcard] Firebase save failed, continuing locally:', error);
-                // Silently continue — the review still works locally
             }
             setIsSaving(false);
 
@@ -98,6 +118,32 @@ export default function FlashcardPage() {
         },
         [currentCard, currentIndex, results, vocabularies.length, isSaving, showToast]
     );
+
+    // Loading State
+    if (isLoading) {
+        return (
+            <PageTransition>
+                <div className="max-w-lg mx-auto flex flex-col items-center justify-center min-h-[60vh]">
+                    <motion.div
+                        animate={{ rotate: 360 }}
+                        transition={{ duration: 1.5, repeat: Infinity, ease: 'linear' }}
+                        className="text-4xl mb-6"
+                    >
+                        🃏
+                    </motion.div>
+                    <p className="text-text-secondary text-sm">Loading your flashcards...</p>
+                    <div className="mt-6 w-full max-w-xs space-y-3">
+                        <div className="animate-pulse h-64 rounded-2xl bg-white/[0.04] border border-border-subtle" />
+                        <div className="grid grid-cols-3 gap-3">
+                            <div className="animate-pulse h-12 rounded-xl bg-white/[0.04]" />
+                            <div className="animate-pulse h-12 rounded-xl bg-white/[0.04]" />
+                            <div className="animate-pulse h-12 rounded-xl bg-white/[0.04]" />
+                        </div>
+                    </div>
+                </div>
+            </PageTransition>
+        );
+    }
 
     if (vocabularies.length === 0) {
         return (
@@ -184,6 +230,12 @@ export default function FlashcardPage() {
                         Back to Dashboard
                     </motion.a>
                 </div>
+                <Toast
+                    message={toast.message}
+                    type={toast.type}
+                    isVisible={toast.visible}
+                    onClose={() => setToast((prev) => ({ ...prev, visible: false }))}
+                />
             </PageTransition>
         );
     }
@@ -312,7 +364,8 @@ export default function FlashcardPage() {
                                 whileHover={{ scale: 1.03, y: -2 }}
                                 whileTap={{ scale: 0.97 }}
                                 onClick={() => handleRate('forget')}
-                                className="py-4 rounded-xl bg-accent-red/10 border border-accent-red/20 text-accent-red font-semibold text-sm hover:bg-accent-red/20 transition-colors duration-200"
+                                disabled={isSaving}
+                                className="py-4 rounded-xl bg-accent-red/10 border border-accent-red/20 text-accent-red font-semibold text-sm hover:bg-accent-red/20 transition-colors duration-200 disabled:opacity-50"
                             >
                                 <span className="block text-lg mb-0.5">✕</span>
                                 Forget
@@ -321,7 +374,8 @@ export default function FlashcardPage() {
                                 whileHover={{ scale: 1.03, y: -2 }}
                                 whileTap={{ scale: 0.97 }}
                                 onClick={() => handleRate('hard')}
-                                className="py-4 rounded-xl bg-accent-amber/10 border border-accent-amber/20 text-accent-amber font-semibold text-sm hover:bg-accent-amber/20 transition-colors duration-200"
+                                disabled={isSaving}
+                                className="py-4 rounded-xl bg-accent-amber/10 border border-accent-amber/20 text-accent-amber font-semibold text-sm hover:bg-accent-amber/20 transition-colors duration-200 disabled:opacity-50"
                             >
                                 <span className="block text-lg mb-0.5">⚡</span>
                                 Hard
@@ -330,7 +384,8 @@ export default function FlashcardPage() {
                                 whileHover={{ scale: 1.03, y: -2 }}
                                 whileTap={{ scale: 0.97 }}
                                 onClick={() => handleRate('easy')}
-                                className="py-4 rounded-xl bg-accent-emerald/10 border border-accent-emerald/20 text-accent-emerald font-semibold text-sm hover:bg-accent-emerald/20 transition-colors duration-200"
+                                disabled={isSaving}
+                                className="py-4 rounded-xl bg-accent-emerald/10 border border-accent-emerald/20 text-accent-emerald font-semibold text-sm hover:bg-accent-emerald/20 transition-colors duration-200 disabled:opacity-50"
                             >
                                 <span className="block text-lg mb-0.5">✓</span>
                                 Easy
