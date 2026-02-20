@@ -20,6 +20,7 @@ export const mockVocabularies: Vocabulary[] = [
         example: 'The beauty of cherry blossoms is ephemeral, lasting only a few days.',
         nextReviewDate: new Date().toISOString(),
         srsLevel: 1,
+        lastReviewedAt: null,
     },
     {
         id: 'vocab-002',
@@ -29,6 +30,7 @@ export const mockVocabularies: Vocabulary[] = [
         example: 'She proved to be remarkably resilient after facing so many challenges.',
         nextReviewDate: new Date().toISOString(),
         srsLevel: 0,
+        lastReviewedAt: null,
     },
     {
         id: 'vocab-003',
@@ -38,6 +40,7 @@ export const mockVocabularies: Vocabulary[] = [
         example: 'The instructions were ambiguous and led to confusion among the students.',
         nextReviewDate: new Date().toISOString(),
         srsLevel: 2,
+        lastReviewedAt: null,
     },
     {
         id: 'vocab-004',
@@ -47,6 +50,7 @@ export const mockVocabularies: Vocabulary[] = [
         example: 'The scientist was meticulous in recording every detail of the experiment.',
         nextReviewDate: new Date().toISOString(),
         srsLevel: 1,
+        lastReviewedAt: null,
     },
     {
         id: 'vocab-005',
@@ -56,6 +60,7 @@ export const mockVocabularies: Vocabulary[] = [
         example: 'You must persevere through difficulties to achieve your goals.',
         nextReviewDate: new Date().toISOString(),
         srsLevel: 0,
+        lastReviewedAt: null,
     },
     {
         id: 'vocab-006',
@@ -65,6 +70,7 @@ export const mockVocabularies: Vocabulary[] = [
         example: 'The speaker delivered an eloquent speech that moved the entire audience.',
         nextReviewDate: new Date().toISOString(),
         srsLevel: 3,
+        lastReviewedAt: null,
     },
     {
         id: 'vocab-007',
@@ -74,6 +80,7 @@ export const mockVocabularies: Vocabulary[] = [
         example: 'Change is inevitable and we must learn to adapt.',
         nextReviewDate: new Date().toISOString(),
         srsLevel: 1,
+        lastReviewedAt: null,
     },
     {
         id: 'vocab-008',
@@ -83,6 +90,7 @@ export const mockVocabularies: Vocabulary[] = [
         example: 'She sat by the window to contemplate the meaning of the poem.',
         nextReviewDate: new Date().toISOString(),
         srsLevel: 2,
+        lastReviewedAt: null,
     },
     {
         id: 'vocab-009',
@@ -92,6 +100,7 @@ export const mockVocabularies: Vocabulary[] = [
         example: 'The company reported a substantial increase in revenue this quarter.',
         nextReviewDate: new Date().toISOString(),
         srsLevel: 0,
+        lastReviewedAt: null,
     },
     {
         id: 'vocab-010',
@@ -101,6 +110,7 @@ export const mockVocabularies: Vocabulary[] = [
         example: 'Running into my old teacher at the airport was a remarkable coincidence.',
         nextReviewDate: new Date().toISOString(),
         srsLevel: 1,
+        lastReviewedAt: null,
     },
     {
         id: 'vocab-011',
@@ -110,6 +120,7 @@ export const mockVocabularies: Vocabulary[] = [
         example: 'We need a pragmatic approach to solve this problem efficiently.',
         nextReviewDate: new Date().toISOString(),
         srsLevel: 2,
+        lastReviewedAt: null,
     },
     {
         id: 'vocab-012',
@@ -119,6 +130,7 @@ export const mockVocabularies: Vocabulary[] = [
         example: 'Spreading rumors can undermine trust within a team.',
         nextReviewDate: new Date().toISOString(),
         srsLevel: 1,
+        lastReviewedAt: null,
     },
 ];
 

@@ -251,3 +251,26 @@ export async function fetchAllDueVocabulariesForCron(): Promise<
         return [];
     }
 }
+
+/**
+ * Add a new vocabulary item with initial SRS fields.
+ * Saves to users/{userId}/vocabularies subcollection.
+ */
+export async function addVocabulary(
+    userId: string,
+    data: Omit<Vocabulary, 'id' | 'srsLevel' | 'nextReviewDate' | 'lastReviewedAt'>
+): Promise<string> {
+    try {
+        const vocabRef = collection(db, COLLECTIONS.USERS, userId, 'vocabularies');
+        const docRef = await addDoc(vocabRef, {
+            ...data,
+            srsLevel: 0,
+            nextReviewDate: new Date().toISOString(),
+            lastReviewedAt: null,
+        });
+        return docRef.id;
+    } catch (error) {
+        console.error('[Firebase] Failed to add vocabulary:', error);
+        throw new Error('Failed to save vocabulary');
+    }
+}

@@ -8,6 +8,7 @@ export interface Vocabulary {
   example: string;
   nextReviewDate: string; // ISO date string
   srsLevel: SRSLevel;
+  lastReviewedAt: string | null;
 }
 
 export interface UserProfile {
